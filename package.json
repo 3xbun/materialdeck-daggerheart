@@ -1,0 +1,8 @@
+{
+  "name": "materialdeck-daggerheart",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/harness.mjs"
+  }
+}

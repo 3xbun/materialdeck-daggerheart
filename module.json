@@ -1,0 +1,55 @@
+{
+  "id": "materialdeck-daggerheart",
+  "title": "Material Deck - Daggerheart",
+  "description": "This module adds support for the <em>Daggerheart</em> system to <em>Material Deck</em>: hit points, stress, hope, armor, evasion, traits, domain cards, features, inventory and the fear tracker.",
+  "version": "0.1.0",
+  "authors": [
+    {
+      "name": "3xbun",
+      "url": "https://github.com/3xbun"
+    }
+  ],
+  "esmodules": [
+    "./materialdeck-daggerheart.js"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "relationships": {
+    "systems": [
+      {
+        "id": "daggerheart",
+        "type": "system",
+        "manifest": "https://raw.githubusercontent.com/Foundryborne/daggerheart/v14/system.json",
+        "compatibility": {
+          "minimum": "1.0.0",
+          "verified": "2.13.4"
+        }
+      }
+    ],
+    "requires": [
+      {
+        "id": "materialdeck-premium",
+        "type": "module",
+        "compatibility": {
+          "minimum": "2.2.0",
+          "verified": "2.2.0"
+        }
+      }
+    ]
+  },
+  "compatibility": {
+    "minimum": "13",
+    "verified": "14"
+  },
+  "url": "https://github.com/3xbun/materialdeck-daggerheart",
+  "manifest": "https://github.com/3xbun/materialdeck-daggerheart/releases/latest/download/module.json",
+  "download": "https://github.com/3xbun/materialdeck-daggerheart/releases/download/v0.1.0/module.zip",
+  "readme": "https://github.com/3xbun/materialdeck-daggerheart/blob/main/README.md",
+  "changelog": "https://github.com/3xbun/materialdeck-daggerheart/blob/main/CHANGELOG.md",
+  "license": "MIT"
+}
