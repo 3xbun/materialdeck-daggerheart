@@ -29,10 +29,10 @@ export const otherAction = {
     buttonActions: function (settings) {
         const actions = { update: [], keyDown: [], keyUp: [], hold: [] };
 
-        if (settings.function === 'rollMode') {
+        if (settings.function === 'dhRollMode') {
             actions.update.push({ run: this.onUpdateRollMode, on: ['mdDaggerheartUpdateRollMode'] });
             actions.keyDown.push({ run: this.onKeyDownRollMode });
-        } else if (settings.function === 'fear') {
+        } else if (settings.function === 'dhFear') {
             actions.update.push({ run: this.onUpdateFear, on: ['updateSetting', 'controlToken'] });
             actions.keyDown.push({
                 run: this.onKeyDownFear,
@@ -43,7 +43,7 @@ export const otherAction = {
                 delay: materialDeck.holdTime ?? 1000,
                 permission: canManageFear()
             });
-        } else if (settings.function === 'rest') {
+        } else if (settings.function === 'dhRest') {
             actions.keyDown.push({ run: this.onKeyDownRest });
             actions.hold.push({ run: this.onHoldRest, delay: materialDeck.holdTime ?? 1000 });
         }
@@ -139,16 +139,16 @@ export const otherAction = {
             {
                 id: 'function',
                 appendOptions: [
-                    { value: 'rollMode', label: localize('SetRollMode') },
-                    { value: 'fear', label: localize('FearTracker'), permission: fearAllowed },
-                    { value: 'rest', label: localize('Rest') }
+                    { value: 'dhRollMode', label: localize('SetRollMode') },
+                    { value: 'dhFear', label: localize('FearTracker'), permission: fearAllowed },
+                    { value: 'dhRest', label: localize('Rest') }
                 ]
             }, {
                 id: 'daggerheart-rollMode-wrapper',
                 type: 'wrapper',
                 indent: true,
-                before: 'pause.mode',
-                visibility: { showOn: [{ function: 'rollMode' }] },
+                after: 'function',
+                visibility: { showOn: [{ function: 'dhRollMode' }] },
                 settings: [{
                     id: 'rollMode.mode',
                     label: localize('Modifier'),
@@ -176,8 +176,8 @@ export const otherAction = {
                 id: 'daggerheart-fear-wrapper',
                 type: 'wrapper',
                 indent: true,
-                before: 'pause.mode',
-                visibility: { showOn: [{ function: 'fear' }] },
+                after: 'function',
+                visibility: { showOn: [{ function: 'dhFear' }] },
                 settings: [{
                     id: 'fear.press',
                     label: localize('OnPress'),
@@ -230,8 +230,8 @@ export const otherAction = {
                 id: 'daggerheart-rest-wrapper',
                 type: 'wrapper',
                 indent: true,
-                before: 'pause.mode',
-                visibility: { showOn: [{ function: 'rest' }] },
+                after: 'function',
+                visibility: { showOn: [{ function: 'dhRest' }] },
                 settings: [{
                     id: 'rest.press',
                     label: localize('OnPress'),
@@ -256,8 +256,8 @@ export const otherAction = {
             }, {
                 id: 'colors-table',
                 prependColumnVisibility: [
-                    { showOn: [{ function: 'rollMode' }] },
-                    { showOn: [{ function: 'rollMode' }] }
+                    { showOn: [{ function: 'dhRollMode' }] },
+                    { showOn: [{ function: 'dhRollMode' }] }
                 ],
                 prependColumns: [
                     { label: localize('OnColor', 'MD') },

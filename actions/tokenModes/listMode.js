@@ -7,9 +7,11 @@
  *  - features    : feature items (ancestry/community/class/subclass features)
  *  - inventory   : weapons, armor, consumables and loot
  *
- * Each button selects one item by index (0-based), so a deck can have one
- * button per card slot. The index is a normal setting, nothing is shared
- * between buttons, so there is no cross-button state that can go stale.
+ * Two ways to pick the item of a button:
+ *  - Item Index: each button points at a fixed position (0, 1, 2, ...).
+ *  - Paging: one button with the 'offset' filter is a pager. It moves a shared
+ *    page offset for every button of that mode and refreshes them, so a row of
+ *    buttons can flip through longer lists.
  */
 
 import { Helpers, localize } from '../../helpers.js';
@@ -45,11 +47,26 @@ const MODES = {
 
 export const EQUIPPABLE = ['weapon', 'armor'];
 
+/** Page state per mode, shared by the pager and the item buttons of that mode. */
+const paging = {
+    domainCards: { page: 0, offset: 0 },
+    features: { page: 0, offset: 0 },
+    inventory: { page: 0, offset: 0 }
+};
+
 export const listMode = {
 
     getActions: function (settings, mode) {
-        const actions = { update: [], keyDown: [], keyUp: [], hold: [] };
+        const actions = { update: [], keyDown: [], keyUp: [], hold: [], dial: [] };
         if (!MODES[mode]) return actions;
+
+        if ((settings?.[mode]?.mode ?? 'any') === 'offset') {
+            actions.update.push({ run: this.onPagerUpdate });
+            actions.keyDown.push({ run: this.onPagerKeyDown });
+            actions.hold.push({ run: this.onPagerHold, delay: materialDeck.holdTime ?? 1000 });
+            actions.dial.push({ run: this.onPagerDial });
+            return actions;
+        }
 
         actions.update.push({
             run: this.onItemUpdate,
@@ -62,13 +79,47 @@ export const listMode = {
     },
 
     /****************************************************************
+     * Pager
+     ****************************************************************/
+
+    onPagerUpdate: function (data) {
+        const mode = data.settings.mode;
+        const { items, size } = getList(data.actor, mode, data.settings);
+        const pages = pageCount(items.length, size);
+        const page = mod(paging[mode].page, pages);
+        const step = getStep(data.settings, mode);
+
+        const icon = step > 1 ? 'fas fa-forward' : 'fas fa-chevron-right';
+
+        return {
+            text: items.length ? `${page + 1}/${pages}` : '0/0',
+            icon,
+            options: { dim: true }
+        };
+    },
+
+    onPagerKeyDown: function (data) {
+        movePage(data, 1);
+    },
+
+    onPagerHold: function (data) {
+        movePage(data, -1);
+    },
+
+    onPagerDial: function (data) {
+        const ticks = Number(data.ticks) || 0;
+        if (!ticks) return;
+        movePage(data, ticks > 0 ? 1 : -1);
+    },
+
+    /****************************************************************
      * Item button
      ****************************************************************/
 
     onItemUpdate: function (data) {
         const mode = data.settings.mode;
         const items = getItems(data.actor, mode, data.settings);
-        const index = getIndex(data.settings, mode);
+        const index = getIndex(data.settings, mode) + (paging[mode]?.offset ?? 0);
 
         if (!items.length) {
             return { text: localize('NoItems'), icon: 'fas fa-ban', options: { dim: true } };
@@ -135,7 +186,7 @@ export const listMode = {
             id: `${mode}.mode`,
             type: 'select',
             default: 'any',
-            options: withAll(config)
+            options: [...withAll(config), { value: 'offset', label: localize('Pager') }]
         }];
 
         if (mode === 'domainCards') {
@@ -159,6 +210,34 @@ export const listMode = {
             hint: localize('IndexHint')
         });
 
+        settings.push({
+            id: `${mode}-pager-wrapper`,
+            type: 'wrapper',
+            label: localize('Pager'),
+            indent: true,
+            visibility: { showOn: [{ [`${mode}.mode`]: 'offset' }] },
+            settings: [{
+                label: localize('ItemsPerPage'),
+                id: `${mode}.pageSize`,
+                type: 'number',
+                min: '1',
+                max: '20',
+                stepSize: '1',
+                default: '5',
+                hint: localize('ItemsPerPageHint')
+            }, {
+                label: localize('PageStep'),
+                id: `${mode}.pageStep`,
+                type: 'number',
+                min: '1',
+                max: '10',
+                stepSize: '1',
+                default: '1',
+                indent: true,
+                hint: localize('PageStepHint')
+            }]
+        });
+
         return settings;
     }
 };
@@ -169,8 +248,8 @@ export const listMode = {
 
 function withAll(config) {
     const options = [{ value: 'any', label: localize('All', 'MD') }];
-
     const namespace = config.filterNamespace ?? 'ItemTypes';
+
     for (const value of config.filters ?? config.types)
         options.push({ value, label: localize(`${namespace}.${value}`) });
 
@@ -183,9 +262,36 @@ function granterRank(item) {
     return rank === -1 ? GRANTER_ORDER.length : rank;
 }
 
+function mod(value, length) {
+    return ((value % length) + length) % length;
+}
+
+function pageCount(items, size) {
+    return Math.max(1, Math.ceil(items / Math.max(size, 1)));
+}
+
+function getInt(settings, mode, key, fallback) {
+    const raw = Number.parseInt(settings?.[mode]?.[key] ?? fallback, 10);
+    return Number.isNaN(raw) ? fallback : raw;
+}
+
 function getIndex(settings, mode) {
-    const raw = Number.parseInt(settings?.[mode]?.index ?? 0, 10);
-    return Number.isNaN(raw) || raw < 0 ? 0 : raw;
+    const raw = getInt(settings, mode, 'index', 0);
+    return raw < 0 ? 0 : raw;
+}
+
+function getPageSize(settings, mode) {
+    const size = getInt(settings, mode, 'pageSize', 5);
+    return size < 1 ? 5 : size;
+}
+
+function getStep(settings, mode) {
+    const step = getInt(settings, mode, 'pageStep', 1);
+    return step < 1 ? 1 : step;
+}
+
+function getList(actor, mode, settings) {
+    return { items: getItems(actor, mode, settings), size: getPageSize(settings, mode) };
 }
 
 function getItems(actor, mode, settings) {
@@ -195,7 +301,7 @@ function getItems(actor, mode, settings) {
     const modeSetting = settings?.[mode]?.mode ?? 'any';
     let items = actor.items.filter(item => config.types.includes(item.type));
 
-    if (modeSetting !== 'any') {
+    if (modeSetting !== 'any' && modeSetting !== 'offset') {
         if (mode === 'features') {
             items = items.filter(item => {
                 const granter = item.system?.granter?.type ?? 'other';
@@ -217,7 +323,39 @@ function getItems(actor, mode, settings) {
 function getCurrentItem(data) {
     const mode = data.settings.mode;
     const items = getItems(data.actor, mode, data.settings);
-    return items[getIndex(data.settings, mode)] ?? null;
+    const index = getIndex(data.settings, mode) + (paging[mode]?.offset ?? 0);
+    return items[index] ?? null;
+}
+
+function movePage(data, direction) {
+    const mode = data.settings.mode;
+    const { items, size } = getList(data.actor, mode, data.settings);
+    const pages = pageCount(items.length, size);
+    const step = getStep(data.settings, mode);
+
+    paging[mode].page = mod(paging[mode].page + direction * step, pages);
+    paging[mode].offset = paging[mode].page * size;
+
+    refreshMode(mode);
+}
+
+/**
+ * Re-run the update of every button of a mode. Material Deck keeps devices in
+ * a Map (the array is `deviceArray`), and `button.update` is the action's own
+ * update handler.
+ */
+function refreshMode(mode) {
+    const devices = materialDeck?.streamDeck?.deviceManager?.deviceArray;
+    if (!devices || !materialDeck?.Helpers?.getButtonAction) return;
+
+    for (const device of devices) {
+        for (const button of device?.buttons?.buttons ?? []) {
+            if (materialDeck.Helpers.getButtonAction(button) !== 'token') continue;
+            const settings = materialDeck.Helpers.getButtonSettings(button);
+            if (settings?.mode !== mode) continue;
+            button.update?.(`md-daggerheart.page-${mode}`);
+        }
+    }
 }
 
 function isAvailable(item) {
@@ -240,9 +378,9 @@ function getUses(item) {
 }
 
 function onColor(data) {
-    return data.settings.colors?.daggerheartOn ?? data.settings.colors?.on ?? '#FFFF00';
+    return data.settings.colors?.on ?? '#FF6400';
 }
 
 function offColor(data) {
-    return data.settings.colors?.daggerheartOff ?? data.settings.colors?.off ?? '#000000';
+    return data.settings.colors?.off ?? '#000000';
 }

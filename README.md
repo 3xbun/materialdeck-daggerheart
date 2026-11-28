@@ -71,7 +71,12 @@ Shows one domain card of the character, selected by **Item Index**.
   button per loadout slot. Cards are sorted by level, then name.
 * **Include Vault Cards** – also list cards in the vault. Pressing a vault card
   recalls it, paying its recall cost through the system's dialog.
-* **Filter** – all cards, or only one item type.
+* **Filter** – all cards, or only one item type, or **Pager (Browse)**.
+* **Pager (Browse)** – turns this button into a pager for every button of the
+  mode. **Press** = next page, **hold** or **dial left** = previous page; the
+  button shows `page/pages`. Set **Items Per Page** to the number of item
+  buttons in the row (e.g. 5) and **Page Step** to how many pages one press
+  moves. Item buttons then show `index + page × itemsPerPage`.
 
 **Press** uses the card, **hold** moves it to/from the vault. A button whose
 index is past the end of the list shows `n/total` and does nothing, so an empty
@@ -158,10 +163,14 @@ actions/other.js                 roll modifier, fear, rests
 
 ## Status and limitations
 
-* v0.1.1 fixes the three issues reported from the first live test: card
-  browsing (index per button instead of a shared offset), the stray box on
-  hit points/hope and the features list showing ancestry/community instead of
-  the real feature items.
+* v0.1.2 adds working paging (press/hold/dial), shows the stat icon only when
+  `Display → Icon` is set to `Stat`, and renames the other-action functions to
+  `dhRollMode` / `dhFear` / `dhRest` so they no longer collide with Material
+  Deck's own `SetMessageMode` option (`That` collision made the button do two
+  things at once).
+* v0.1.1 fixed the three issues reported from the first live test: card
+  browsing (index per button), the stray box on hit points/hope and the
+  features list showing ancestry/community instead of the real feature items.
 * v0.1.0 has been verified with an offline harness that stubs Foundry and the
   Material Deck API (`npm test`); it has not yet been smoke-tested in a live
   Foundry v14 world.
@@ -170,6 +179,7 @@ actions/other.js                 roll modifier, fear, rests
   but bugs specific to 1.x will be treated as best-effort.
 * No wound/defeated token overlays yet (Daggerheart uses thresholds rather than
   a hit point percentage).
+* Paging state is kept in memory, so a page resets to 1 after a browser reload.
 * The module only touches the `token` and `other` actions; audio, combat
   tracker and scene actions keep Material Deck's core behaviour.
 

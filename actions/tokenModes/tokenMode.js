@@ -150,9 +150,7 @@ export const tokenMode = {
                 text = `${available}`;
                 maximum = available;
             } else {
-                text = !settings.modeDisplay || settings.modeDisplay === 'nr'
-                    ? `${available}/${maximum}`
-                    : '';
+                text = settings.modeDisplay === 'box' ? '' : `${available}/${maximum}`;
             }
         } else {
             text = value === undefined || value === null ? '' : `${value}`;
@@ -165,7 +163,9 @@ export const tokenMode = {
             options.uses = {
                 available,
                 maximum,
-                heart: stat.color,
+                // The heart colour fills the button background; only do that when
+                // the stat icon is what's on the button (matches core/DnD5e).
+                heart: showStatIcon(data, stat) ? stat.color : undefined,
                 box: settings.modeDisplay === 'box',
                 bar: settings.modeDisplay === 'bar'
             };
@@ -292,15 +292,6 @@ export const tokenMode = {
                         default: 'all',
                         options: [{ value: 'all', label: localize('All', 'MD') }, ...Helpers.getCurrencyTypes()],
                         visibility: { showOn: [{ 'tokenMode.stats.mode': 'Gold' }] }
-                    }, {
-                        id: 'daggerheart-tokenMode-colors-table',
-                        type: 'table',
-                        label: localize('Colors', 'MD'),
-                        columns: [{ label: localize('OnColor', 'MD') }, { label: localize('OffColor', 'MD') }],
-                        rows: [[
-                            { id: 'colors.daggerheartOn', type: 'color', default: '#FFFF00' },
-                            { id: 'colors.daggerheartOff', type: 'color', default: '#000000' }
-                        ]]
                     }
                 ]
             },
@@ -330,17 +321,15 @@ function formatGold(gold, which = 'all') {
 }
 
 function showStatIcon(data, stat) {
-    const mode = data.settings.display?.icon ?? 'stats';
-    if (mode === 'none') return false;
-    return Boolean(stat.icon) && mode !== 'onPress';
+    return Boolean(stat.icon) && data.settings.display?.icon === 'stats';
 }
 
 function onColor(data) {
-    return data.settings.colors?.daggerheartOn ?? data.settings.colors?.on ?? '#FFFF00';
+    return data.settings.colors?.on ?? '#FF6400';
 }
 
 function offColor(data) {
-    return data.settings.colors?.daggerheartOff ?? data.settings.colors?.off ?? '#000000';
+    return data.settings.colors?.off ?? '#000000';
 }
 
 function isConditionActive(actor, condition) {

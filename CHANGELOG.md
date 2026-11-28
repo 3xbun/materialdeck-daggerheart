@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.2
+
+Built against the Material Deck 2.3.0 source.
+
+* Paging works: a button with the **Pager (Browse)** filter advances the page
+  for every item button of that mode (press = next, hold / dial left =
+  previous). The v0.1.0 refresh walked `deviceManager.devices`, which is a Map
+  — the array Material Deck actually iterates is `deviceManager.deviceArray`.
+* Stat icons are only shown when `Display → Icon` is set to `Stat`; the core
+  default is the token portrait.
+* `Bar` display keeps the numeric `current/max` text next to the bar.
+* Border colours now use Material Deck's own `colors.on` / `colors.off`.
+* Other action: functions renamed to `dhRollMode` / `dhFear` / `dhRest`. The
+  old `rollMode` value collided with Material Deck's built-in *Set Message
+  Mode* function, so selecting it ran both behaviours.
+
 ## 0.1.1
 
 Fixes from the first live test.

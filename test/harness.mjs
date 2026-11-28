@@ -186,20 +186,12 @@ globalThis.materialDeck = {
     holdTime: 1000,
     Helpers: {
         ModeSwitcher,
-        getButtonAction: () => 'token',
-        getButtonSettings: () => ({ mode: 'domainCards' })
+        getButtonAction: data => (data?.action ?? 'token').split('.').pop(),
+        getButtonSettings: data => data?.payload?.settings ?? {}
     },
     streamDeck: {
         deviceManager: {
-            devices: [
-                {
-                    buttons: {
-                        buttons: [
-                            { update: tag => calls.buttonUpdates.push(tag) }
-                        ]
-                    }
-                }
-            ]
+            deviceArray: []
         }
     },
     permissions: {
@@ -474,6 +466,13 @@ check('stat HP box mode has uses', () => {
     assertEqual(result.options.uses.box, true, 'box');
 });
 
+check('stat bar mode keeps the numbers as text', () => {
+    const settings = settingsFor({ stats: { mode: 'HP', modeDisplay: 'bar' } });
+    const result = tokenModeUpdate(settings);
+    assertEqual(result.text, '5/6', 'bar text');
+    assertEqual(result.options.uses.bar, true, 'bar flag');
+});
+
 check('stat without actor does not throw', () => {
     const settings = settingsFor({ stats: { mode: 'Stress' } });
     const result = tokenModeUpdate(settings, null);
@@ -549,7 +548,7 @@ function listSettings(mode, extra = {}) {
     return {
         mode,
         display: { icon: 'stats' },
-        colors: { on: '#00FF00', daggerheartOn: '#00FF00', daggerheartOff: '#FF0000' },
+        colors: { on: '#00FF00', off: '#FF0000' },
         [mode]: { mode: 'any', index: '0', includeVault: false, ...extra }
     };
 }
@@ -667,9 +666,87 @@ check('list mode with no actor returns empty state', () => {
     assertEqual(result.text, lookup('MATERIALDECK_DAGGERHEART.NoItems'), 'empty list text');
 });
 
+// 5b. Pager (shared page offset, refreshes sibling buttons)
+function installDevice(settings) {
+    const button = {
+        action: 'com.materialfoundry.materialdeck.token',
+        payload: { settings },
+        lastText: null,
+        lastIcon: null,
+        update(tag) {
+            calls.buttonUpdates.push(tag);
+            const result = tokenAction.buttonActions(this.payload.settings).update[0]
+                .run({ actor, settings: this.payload.settings, actionType: 'update', colors: this.payload.settings.colors });
+            this.lastText = result.text;
+            this.lastIcon = result.icon;
+        }
+    };
+    materialDeck.streamDeck.deviceManager.deviceArray = [{ buttons: { buttons: [button] } }];
+    return button;
+}
+
+function pagerSettings(mode, extra = {}) {
+    return {
+        mode,
+        colors: { on: '#00FF00', off: '#FF0000' },
+        [mode]: { mode: 'offset', pageSize: '1', pageStep: '1', ...extra }
+    };
+}
+
+check('pager shows page position', () => {
+    const settings = pagerSettings('domainCards');
+    const button = installDevice(listSettings('domainCards'));
+    const result = tokenAction.buttonActions(settings).update[0].run({ actor, settings, actionType: 'update', colors: settings.colors });
+    assertEqual(result.text, '1/2', 'page position');
+    assertEqual(result.icon, 'fas fa-chevron-right', 'pager icon');
+    button.update();
+});
+
+check('pager press advances the page and refreshes sibling buttons', () => {
+    const settings = pagerSettings('domainCards');
+    const button = installDevice(listSettings('domainCards'));
+    tokenAction.buttonActions(settings).keyDown[0].run({ actor, settings, actionType: 'keyDown', colors: settings.colors });
+    assertEqual(button.lastText, 'Arcane Reflection', 'item button shows page 2');
+    assert(calls.buttonUpdates.some(t => t && t.includes('domainCards')), 'button.update called with a tag');
+});
+
+check('pager hold goes back and wraps', () => {
+    const settings = pagerSettings('domainCards');
+    const button = installDevice(listSettings('domainCards'));
+    tokenAction.buttonActions(settings).hold[0].run({ actor, settings, actionType: 'hold', colors: settings.colors });
+    assertEqual(button.lastText, 'Rune Ward', 'back to page 1');
+});
+
+check('pager dial moves a page per tick', () => {
+    const settings = pagerSettings('domainCards');
+    const button = installDevice(listSettings('domainCards'));
+    const dial = tokenAction.buttonActions(settings).dial[0];
+    dial.run({ actor, settings, actionType: 'dial', ticks: 1, colors: settings.colors });
+    assertEqual(button.lastText, 'Arcane Reflection', 'dial forward');
+    dial.run({ actor, settings, actionType: 'dial', ticks: -1, colors: settings.colors });
+    assertEqual(button.lastText, 'Rune Ward', 'dial back');
+});
+
+check('pager with no token does not throw', () => {
+    const settings = pagerSettings('domainCards');
+    const result = tokenAction.buttonActions(settings).update[0].run({ actor: null, settings, actionType: 'update', colors: settings.colors });
+    assertEqual(result.text, '0/0', 'empty pager');
+});
+
+check('page size groups items and index offsets within the page', () => {
+    const settings = pagerSettings('inventory', { pageSize: '2' });
+    const itemSettings = listSettings('inventory', { index: '1' });
+    const button = installDevice(itemSettings);
+    tokenAction.buttonActions(settings).keyDown[0].run({ actor, settings, actionType: 'keyDown', colors: settings.colors });
+    // inventory sorted: Longbow, Shortsword, Chainmail, Leather Armor, Potion, Rope
+    assertEqual(button.lastText, 'Leather Armor', 'page 2 (offset 2) + index 1');
+    tokenAction.buttonActions(settings).hold[0].run({ actor, settings, actionType: 'hold', colors: settings.colors });
+    assertEqual(button.lastText, 'Shortsword', 'back to page 1 + index 1');
+});
+
 // 6. Other action
 const otherBase = {
-    function: 'rollMode',
+    function: 'dhRollMode',
     display: { icon: true },
     colors: { rollModeOn: '#FFFF00', rollModeOff: '#000000', system: { on: '#00FF00', off: '#FF0000' } },
     rollMode: { mode: 'advantage', reset: 'normal', showName: true, showIcon: true },
@@ -691,7 +768,7 @@ check('roll mode press sets switcher', () => {
 });
 
 check('fear button shows value', () => {
-    const settings = { ...otherBase, function: 'fear' };
+    const settings = { ...otherBase, function: 'dhFear' };
     const result = otherAction.buttonActions(settings).update[0].run({ settings, actionType: 'update' });
     assertEqual(result.text, '4/12', 'fear text');
     assertEqual(result.options.uses.available, 4, 'fear available');
@@ -699,33 +776,33 @@ check('fear button shows value', () => {
 });
 
 check('fear press increases', async () => {
-    const settings = { ...otherBase, function: 'fear' };
+    const settings = { ...otherBase, function: 'dhFear' };
     const actions = otherAction.buttonActions(settings);
     await actions.keyDown[0].run({ settings, actionType: 'keyDown' });
     assertEqual(calls.updateFear.at(-1), 6, 'fear increased by 2');
 });
 
 check('fear hold decreases and clamps', async () => {
-    const settings = { ...otherBase, function: 'fear' };
+    const settings = { ...otherBase, function: 'dhFear' };
     const actions = otherAction.buttonActions(settings);
     await actions.hold[0].run({ settings, actionType: 'hold' });
     assertEqual(calls.updateFear.at(-1), 2, 'fear decreased by 2');
 });
 
 check('rest press opens short rest', () => {
-    const settings = { ...otherBase, function: 'rest' };
+    const settings = { ...otherBase, function: 'dhRest' };
     otherAction.buttonActions(settings).keyDown[0].run({ actor, settings, actionType: 'keyDown' });
     assertEqual(calls.downtime.at(-1).shortRest, true, 'short rest');
 });
 
 check('rest hold opens long rest', () => {
-    const settings = { ...otherBase, function: 'rest' };
+    const settings = { ...otherBase, function: 'dhRest' };
     otherAction.buttonActions(settings).hold[0].run({ actor, settings, actionType: 'hold' });
     assertEqual(calls.downtime.at(-1).shortRest, false, 'long rest');
 });
 
 check('rest without actor warns', () => {
-    const settings = { ...otherBase, function: 'rest' };
+    const settings = { ...otherBase, function: 'dhRest' };
     assertEqual(otherAction.buttonActions(settings).keyDown[0].run({ settings, actionType: 'keyDown' }), undefined, 'no throw');
 });
 
