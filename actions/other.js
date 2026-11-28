@@ -10,8 +10,8 @@
 
 import { Helpers, localize } from '../helpers.js';
 
-function getDocs(path) {
-    return Helpers.getDocumentationUrl(path, 'otherActions');
+function getDocs(anchor = 'other-action') {
+    return Helpers.getDocumentationUrl(anchor);
 }
 
 function canManageFear() {
@@ -237,7 +237,7 @@ export const otherAction = {
                     label: localize('OnPress'),
                     type: 'select',
                     default: 'short',
-                    link: getDocs('rest'),
+                    link: getDocs('other-action'),
                     options: [
                         { value: 'short', label: localize('ShortRest') },
                         { value: 'long', label: localize('LongRest') }

@@ -31,8 +31,12 @@ export const STAT_ICONS = {
 
 export class Helpers {
 
-    static getDocumentationUrl(path, action = 'token') {
-        return `${documentation}/actions/${action}/#${path}`;
+    /**
+     * Deep link into the module's README. `anchor` is a GitHub heading anchor,
+     * e.g. 'mode-token' or 'other-action'.
+     */
+    static getDocumentationUrl(anchor = '') {
+        return anchor ? `${documentation}#${anchor}` : documentation;
     }
 
     /**

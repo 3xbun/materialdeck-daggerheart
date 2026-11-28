@@ -146,6 +146,19 @@ actions/other.js                 roll modifier, fear, rests
 * Rests: `new game.system.api.applications.dialogs.Downtime(actor, shortRest)`
   and render it.
 
+## Status and limitations
+
+* v0.1.0 has been verified with an offline harness that stubs Foundry and the
+  Material Deck API (`npm test`); it has not yet been smoke-tested in a live
+  Foundry v14 world.
+* Daggerheart 2.x is the tested target. The Daggerheart 1.x line (Foundry v13)
+  is untested; the module declares Foundry 13+ so it can be installed there,
+  but bugs specific to 1.x will be treated as best-effort.
+* No wound/defeated token overlays yet (Daggerheart uses thresholds rather than
+  a hit point percentage).
+* The module only touches the `token` and `other` actions; audio, combat
+  tracker and scene actions keep Material Deck's core behaviour.
+
 ## License
 
 MIT. See [LICENSE](LICENSE). Daggerheart and Material Deck are the property of

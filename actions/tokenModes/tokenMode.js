@@ -8,8 +8,8 @@
 
 import { Helpers, STAT_ICONS, localize } from '../../helpers.js';
 
-function getDocs(path) {
-    return Helpers.getDocumentationUrl(path, 'token');
+function getDocs(anchor = 'mode-token') {
+    return Helpers.getDocumentationUrl(anchor);
 }
 
 /**
@@ -376,7 +376,7 @@ function getTokenOnPress(actionType) {
                     label: localize('Condition'),
                     id: `tokenMode.${actionType}.condition.condition`,
                     type: 'select',
-                    link: getDocs('condition'),
+                    link: getDocs('mode-token'),
                     visibility: { showOn: [{ [`tokenMode.${actionType}.mode`]: 'condition' }] },
                     options: [
                         { value: 'removeAll', label: localize('RemoveAll') },
@@ -386,7 +386,7 @@ function getTokenOnPress(actionType) {
                     label: localize('Roll'),
                     id: `tokenMode.${actionType}.roll.mode`,
                     type: 'select',
-                    link: getDocs('trait-roll'),
+                    link: getDocs('mode-token'),
                     visibility: { showOn: [{ [`tokenMode.${actionType}.mode`]: 'roll' }] },
                     options: [
                         { value: 'default', label: localize('Default') },
