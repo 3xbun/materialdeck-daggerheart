@@ -18,10 +18,9 @@ function getDocs(anchor = 'mode-token') {
  * contents: { text, icon, options }.
  */
 const STAT_HANDLERS = {
-    // Daggerheart is a count-up system: hit points and stress are *marked*, so
-    // 0/max is healthy. Those get `reverse` so the colour scale is flipped
-    // (green at 0 marked, red at max). Armor is the opposite: it counts the
-    // marks you have left, so it keeps the normal scale.
+    // Daggerheart is a count-up system: hit points, stress and armor marks are
+    // all *used up* (0/max = untouched, max/max = out). They get `reverse` so
+    // the colour scale is flipped: green at 0 used, red when fully used.
     HP: {
         get: actor => actor.system.resources?.hitPoints,
         format: true,
@@ -46,6 +45,7 @@ const STAT_HANDLERS = {
     Armor: {
         get: actor => actor.system.armorScore,
         format: true,
+        reverse: true,
         icon: STAT_ICONS.Armor
     },
     Evasion: {

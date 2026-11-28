@@ -495,11 +495,12 @@ check('stress is counted up too', () => {
     assertEqual(result.options.uses.text, '2/6', 'label');
 });
 
-check('armor is not inverted (it counts remaining marks)', () => {
+check('armor marks are counted up too', () => {
     const settings = settingsFor({ stats: { mode: 'Armor', modeDisplay: 'box' } });
     const result = tokenModeUpdate(settings);
-    assertEqual(result.options.uses.available, 2, 'armor marks remaining');
+    assertEqual(result.options.uses.available, 1, '3 - 2 used marks');
     assertEqual(result.options.uses.maximum, 3, 'armor max');
+    assertEqual(result.options.uses.text, '2/3', 'label shows used/max');
 });
 
 check('hope uses a gold fill instead of a colour scale', () => {
@@ -671,6 +672,14 @@ check('inventory equip on hold', async () => {
     assertEqual(listUpdate('inventory', { mode: 'armor' }).text, 'Chainmail', 'first armor by name');
     await actions.hold[0].run({ actor, settings, actionType: 'hold', colors: settings.colors });
     assertEqual(calls.itemUpdate.at(-1).changes['system.equipped'], true, 'equipped armor');
+});
+
+check('armor item box shows used marks, colour inverted', () => {
+    const settings = listSettings('inventory', { mode: 'armor' });
+    const result = tokenAction.buttonActions(settings).update[0].run({ actor, settings, actionType: 'update', colors: settings.colors });
+    assertEqual(result.text, 'Chainmail', 'first armor');
+    assertEqual(result.options.uses.text, '4/4', 'used/max like the sheet');
+    assertEqual(result.options.uses.available, 0, 'fully used = red');
 });
 
 check('inventory armor press equips', async () => {

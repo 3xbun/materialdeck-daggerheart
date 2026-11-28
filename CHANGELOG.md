@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.4
+
+* Armor marks are counted up like hit points and stress: `armor.current` is the
+  number of marks *used* (the system's `updateArmorValue` increases it when you
+  spend armor and resets it to 0 on a rest), so the armor box is now green at
+  0 used and red when fully used, labelled `used/max`. This applies to the armor
+  stat and to armor items in the inventory mode.
+
 ## 0.1.3
 
 * Hit points, stress and fear are counted up (0 marks = healthy), so the box/bar

@@ -366,9 +366,17 @@ function isAvailable(item) {
 
 function getUses(item) {
     if (item.type === 'armor') {
+        // Armor marks are used up, like hit points: invert for the colour and
+        // keep the sheet's used/max label.
         const armor = item.system?.armor;
         if (!armor?.max) return null;
-        return { available: armor.current ?? 0, maximum: armor.max, box: true };
+        const used = armor.current ?? 0;
+        return {
+            available: Math.max(armor.max - used, 0),
+            maximum: armor.max,
+            text: `${used}/${armor.max}`,
+            box: true
+        };
     }
 
     const resource = item.system?.resource;
