@@ -51,6 +51,12 @@ Settings:
 * **Mode** – `Number` (plain `5/6` text), `Box` or `Bar` for the pooled
   resources (hit points, stress, hope, armor, fear). No `uses` overlay is sent
   in number mode, so the button stays clean.
+* **Colours follow Daggerheart's counted-up resources** – hit points, stress and
+  fear are *marked*, so `0/8` is healthy and the box/bar is green at 0 marks,
+  red when fully marked. The label always shows the sheet's `marked/max`.
+  Armor counts the marks you have *left*, so it keeps the normal scale (full =
+  green). **Hope** has no good/bad gradient: it fills the button in golden
+  yellow (#FFD700) instead of drawing a box or bar.
 * **Trait / Thresholds / Currency** – which trait, which threshold and which
   coin type to show.
 * **On press / On hold** – `Toggle Condition` or `Trait Roll`.
@@ -163,6 +169,8 @@ actions/other.js                 roll modifier, fear, rests
 
 ## Status and limitations
 
+* v0.1.3 inverts the colour scale for counted-up resources (hit points, stress,
+  fear) and gives hope a golden fill.
 * v0.1.2 adds working paging (press/hold/dial), shows the stat icon only when
   `Display → Icon` is set to `Stat`, and renames the other-action functions to
   `dhRollMode` / `dhFear` / `dhRest` so they no longer collide with Material

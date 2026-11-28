@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3
+
+* Hit points, stress and fear are counted up (0 marks = healthy), so the box/bar
+  colour scale is inverted: green at 0 marked, red when fully marked. The label
+  keeps the sheet's `marked/max` reading (for example `0/8`).
+* Armor is *not* inverted: it counts the marks you have left, so full armor is
+  still green.
+* Hope ignores the gradient and fills the button in golden yellow (`#FFD700`).
+
 ## 0.1.2
 
 Built against the Material Deck 2.3.0 source.

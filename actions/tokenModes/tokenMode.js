@@ -18,22 +18,30 @@ function getDocs(anchor = 'mode-token') {
  * contents: { text, icon, options }.
  */
 const STAT_HANDLERS = {
+    // Daggerheart is a count-up system: hit points and stress are *marked*, so
+    // 0/max is healthy. Those get `reverse` so the colour scale is flipped
+    // (green at 0 marked, red at max). Armor is the opposite: it counts the
+    // marks you have left, so it keeps the normal scale.
     HP: {
         get: actor => actor.system.resources?.hitPoints,
         format: true,
+        reverse: true,
         icon: STAT_ICONS.HP,
         color: '#B30000'
     },
     Stress: {
         get: actor => actor.system.resources?.stress,
         format: true,
-        icon: STAT_ICONS.Stress
+        reverse: true,
+        icon: STAT_ICONS.Stress,
+        color: '#7A3E9D'
     },
     Hope: {
         get: actor => actor.system.resources?.hope,
         format: true,
+        gold: '#FFD700',
         icon: STAT_ICONS.Hope,
-        color: '#C9A227'
+        color: '#FFD700'
     },
     Armor: {
         get: actor => actor.system.armorScore,
@@ -72,6 +80,7 @@ const STAT_HANDLERS = {
     Fear: {
         get: () => ({ value: Helpers.getFear(), max: Helpers.getMaxFear() }),
         format: true,
+        reverse: true,
         icon: STAT_ICONS.Fear
     }
 };
@@ -150,7 +159,9 @@ export const tokenMode = {
                 text = `${available}`;
                 maximum = available;
             } else {
-                text = settings.modeDisplay === 'box' ? '' : `${available}/${maximum}`;
+                // The box renders its own numbers, but for reversed resources
+                // the value we send is inverted, so pass the label explicitly.
+                text = `${available}/${maximum}`;
             }
         } else {
             text = value === undefined || value === null ? '' : `${value}`;
@@ -159,16 +170,29 @@ export const tokenMode = {
         // Only send 'uses' when a box or bar was asked for: sending it in
         // number mode makes Material Deck draw an empty box over the button.
         const options = {};
-        if (stat.format && (settings.modeDisplay === 'box' || settings.modeDisplay === 'bar')) {
-            options.uses = {
-                available,
-                maximum,
-                // The heart colour fills the button background; only do that when
-                // the stat icon is what's on the button (matches core/DnD5e).
-                heart: showStatIcon(data, stat) ? stat.color : undefined,
-                box: settings.modeDisplay === 'box',
-                bar: settings.modeDisplay === 'bar'
-            };
+        const displayMode = settings.modeDisplay ?? 'nr';
+
+        if (stat.format && (displayMode === 'box' || displayMode === 'bar')) {
+            if (stat.gold) {
+                // Hope has no "good/bad" gradient: fill the button gold instead.
+                options.uses = {
+                    available,
+                    maximum,
+                    heart: stat.gold
+                };
+            } else {
+                // Material Deck colours the box/bar from available/maximum and
+                // treats a full value as healthy, so a counted-up resource is
+                // sent as its remainder and labelled with its real numbers.
+                options.uses = {
+                    available: stat.reverse ? Math.max(maximum - available, 0) : available,
+                    maximum,
+                    text: text || `${available}/${maximum}`,
+                    heart: showStatIcon(data, stat) ? stat.color : undefined,
+                    box: displayMode === 'box',
+                    bar: displayMode === 'bar'
+                };
+            }
         }
 
         return {

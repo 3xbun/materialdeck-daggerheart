@@ -461,9 +461,61 @@ check('stat number mode sends no uses (no stray box)', () => {
 check('stat HP box mode has uses', () => {
     const settings = settingsFor({ stats: { mode: 'HP', modeDisplay: 'box' } });
     const result = tokenModeUpdate(settings);
-    assertEqual(result.options.uses.available, 5, 'available');
+    assertEqual(result.options.uses.available, 1, 'remaining (6 - 5 marked) drives the colour');
     assertEqual(result.options.uses.maximum, 6, 'maximum');
+    assertEqual(result.options.uses.text, '5/6', 'label shows marked/max like the sheet');
     assertEqual(result.options.uses.box, true, 'box');
+});
+
+function actorWith(patch) {
+    return {
+        ...actor,
+        system: { ...actor.system, resources: { ...actor.system.resources, ...patch } }
+    };
+}
+
+check('hit points are green when nothing is marked', () => {
+    const settings = settingsFor({ stats: { mode: 'HP', modeDisplay: 'box' } });
+    const fresh = actorWith({ hitPoints: { value: 0, max: 6 } });
+    const result = tokenModeUpdate(settings, fresh);
+    assertEqual(result.options.uses.available, 6, 'full health = maximum available for the colour');
+    assertEqual(result.options.uses.text, '0/6', 'label stays count-up');
+});
+
+check('hit points are red when fully marked', () => {
+    const settings = settingsFor({ stats: { mode: 'HP', modeDisplay: 'box' } });
+    const dying = actorWith({ hitPoints: { value: 6, max: 6 } });
+    assertEqual(tokenModeUpdate(settings, dying).options.uses.available, 0, 'no health left');
+});
+
+check('stress is counted up too', () => {
+    const settings = settingsFor({ stats: { mode: 'Stress', modeDisplay: 'box' } });
+    const result = tokenModeUpdate(settings);
+    assertEqual(result.options.uses.available, 4, '6 - 2 marked');
+    assertEqual(result.options.uses.text, '2/6', 'label');
+});
+
+check('armor is not inverted (it counts remaining marks)', () => {
+    const settings = settingsFor({ stats: { mode: 'Armor', modeDisplay: 'box' } });
+    const result = tokenModeUpdate(settings);
+    assertEqual(result.options.uses.available, 2, 'armor marks remaining');
+    assertEqual(result.options.uses.maximum, 3, 'armor max');
+});
+
+check('hope uses a gold fill instead of a colour scale', () => {
+    const settings = settingsFor({ stats: { mode: 'Hope', modeDisplay: 'box' } });
+    const result = tokenModeUpdate(settings);
+    assertEqual(result.options.uses.heart, '#FFD700', 'gold');
+    assertEqual(result.options.uses.available, 3, 'hope not inverted');
+    assertEqual(result.options.uses.box, undefined, 'no box for hope');
+    assertEqual(result.options.uses.bar, undefined, 'no bar for hope');
+});
+
+check('fear is inverted (high fear is dangerous)', () => {
+    const settings = settingsFor({ stats: { mode: 'Fear', modeDisplay: 'box' } });
+    const result = tokenModeUpdate(settings);
+    assertEqual(result.options.uses.available, 8, '12 - 4');
+    assertEqual(result.options.uses.text, '4/12', 'label');
 });
 
 check('stat bar mode keeps the numbers as text', () => {
@@ -471,6 +523,7 @@ check('stat bar mode keeps the numbers as text', () => {
     const result = tokenModeUpdate(settings);
     assertEqual(result.text, '5/6', 'bar text');
     assertEqual(result.options.uses.bar, true, 'bar flag');
+    assertEqual(result.options.uses.available, 1, 'bar fills with the remainder');
 });
 
 check('stat without actor does not throw', () => {
