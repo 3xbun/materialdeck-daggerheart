@@ -48,8 +48,9 @@ Shows one Daggerheart stat on the button:
 
 Settings:
 
-* **Display mode** – `Number`, `Box` or `Bar` for the pooled resources
-  (hit points, stress, hope, armor, fear).
+* **Mode** – `Number` (plain `5/6` text), `Box` or `Bar` for the pooled
+  resources (hit points, stress, hope, armor, fear). No `uses` overlay is sent
+  in number mode, so the button stays clean.
 * **Trait / Thresholds / Currency** – which trait, which threshold and which
   coin type to show.
 * **On press / On hold** – `Toggle Condition` or `Trait Roll`.
@@ -63,36 +64,45 @@ Settings:
 
 ### Mode: Domain Cards
 
-Browses the character's domain card loadout.
+Shows one domain card of the character, selected by **Item Index**.
 
-* **Filter** – all loadout cards, or only one item type (not very useful here).
-* **Include Vault Cards** – also browse cards in the vault. Pressing a vault
-  card recalls it, paying its recall cost through the system's dialog.
-* **Offset** – set this button as the browsing button (`Offset` filter) to move
-  through the list. `Set` jumps to a position, `Increase/Decrease` moves by the
-  configured value; the button shows the current position (`2/5`).
+* **Item Index** – which card this button shows, `0` = the first card in the
+  list. Give each button of this mode its own index (0, 1, 2, …) to get one
+  button per loadout slot. Cards are sorted by level, then name.
+* **Include Vault Cards** – also list cards in the vault. Pressing a vault card
+  recalls it, paying its recall cost through the system's dialog.
+* **Filter** – all cards, or only one item type.
 
-On the item button: **press** uses the card, **hold** moves it to/from the
-vault.
+**Press** uses the card, **hold** moves it to/from the vault. A button whose
+index is past the end of the list shows `n/total` and does nothing, so an empty
+slot is easy to spot.
 
 ### Mode: Features
 
-Same list behaviour for ancestry, community, class, subclass and feature items
-(including beastforms and transformations). **Press** uses the feature,
-**hold** posts it to chat.
+Lists the character's **feature items** — the actual abilities granted by an
+ancestry, community, class or subclass ("High Stamina", "Adaptability", …), not
+the ancestry/community/class containers themselves.
+
+* **Filter** – all features, or only ancestry / community / class / subclass
+  features, or features with no source (`Other`).
+* **Item Index** – which feature this button shows (0-based). Features are
+  sorted by source (ancestry, community, class, subclass, other), then name, so
+  index 0–1 of a human character are that ancestry's two features.
+
+**Press** uses the feature, **hold** posts it to chat.
 
 ### Mode: Inventory
 
-Same list behaviour for weapons, armor, consumables and loot.
+Lists weapons, armor, consumables and loot.
 
+* **Filter** – all items, or only one item type.
+* **Item Index** – which item this button shows (0-based), sorted by item type
+  (weapon, armor, consumable, loot), then name.
 * **Press** – weapons, consumables and loot are used; armor is equipped or
   unequipped.
 * **Hold** – weapons and armor are equipped or unequipped.
 * Armor buttons show remaining armor marks as a box; weapons and consumables
   show their charges/uses when the system tracks them.
-
-The list is sorted by item type, then name, so browsing order stays stable when
-you equip things.
 
 ## Other action
 
@@ -148,6 +158,10 @@ actions/other.js                 roll modifier, fear, rests
 
 ## Status and limitations
 
+* v0.1.1 fixes the three issues reported from the first live test: card
+  browsing (index per button instead of a shared offset), the stray box on
+  hit points/hope and the features list showing ancestry/community instead of
+  the real feature items.
 * v0.1.0 has been verified with an offline harness that stubs Foundry and the
   Material Deck API (`npm test`); it has not yet been smoke-tested in a live
   Foundry v14 world.

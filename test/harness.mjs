@@ -249,7 +249,10 @@ function makeActor() {
         makeItem({ name: 'Ridgeborne', type: 'community', system: {} }),
         makeItem({ name: 'Bard', type: 'class', system: {} }),
         makeItem({ name: 'Troubadour', type: 'subclass', system: {} }),
-        makeItem({ name: 'Battle Cry', type: 'feature', system: { actionsList: [] } })
+        makeItem({ name: 'High Stamina', type: 'feature', system: { granter: { type: 'ancestry' } } }),
+        makeItem({ name: 'Adaptability', type: 'feature', system: { granter: { type: 'ancestry' } } }),
+        makeItem({ name: 'Rally', type: 'feature', system: { granter: { type: 'class' } } }),
+        makeItem({ name: 'Battle Cry', type: 'feature', system: { actionsList: [], granter: { type: 'subclass' } } })
     ];
 
     return {
@@ -456,6 +459,13 @@ check('stat Gold single currency', () => {
     assertEqual(tokenModeUpdate(settings).text, '2', 'handfuls text');
 });
 
+check('stat number mode sends no uses (no stray box)', () => {
+    for (const mode of ['HP', 'Stress', 'Hope', 'Armor']) {
+        const result = tokenModeUpdate(settingsFor({ stats: { mode } }));
+        assertEqual(result.options.uses, undefined, `${mode} must not send uses in number mode`);
+    }
+});
+
 check('stat HP box mode has uses', () => {
     const settings = settingsFor({ stats: { mode: 'HP', modeDisplay: 'box' } });
     const result = tokenModeUpdate(settings);
@@ -539,121 +549,116 @@ function listSettings(mode, extra = {}) {
     return {
         mode,
         display: { icon: 'stats' },
-        colors: { on: '#00FF00', system: { on: '#00FF00', off: '#FF0000' } },
-        [mode]: { mode: 'any', offset: { mode: 'increment', value: '1' }, includeVault: false, ...extra }
+        colors: { on: '#00FF00', daggerheartOn: '#00FF00', daggerheartOff: '#FF0000' },
+        [mode]: { mode: 'any', index: '0', includeVault: false, ...extra }
     };
 }
 
-check('domain card item button shows loadout card', () => {
-    const settings = listSettings('domainCards');
-    const actions = tokenAction.buttonActions(settings);
-    const result = actions.update[0].run({ actor, settings, actionType: 'update', colors: settings.colors });
-    assertEqual(result.text, 'Rune Ward', 'first loadout card by level');
-});
-
-function goTo(mode, index) {
-    const settings = listSettings(mode, { mode: 'offset', offset: { mode: 'set', value: String(index) } });
-    tokenAction.buttonActions(settings).keyDown[0].run({ actor, settings, actionType: 'keyDown', colors: settings.colors });
+function listUpdate(mode, extra = {}, target = actor) {
+    const settings = listSettings(mode, extra);
+    return tokenAction.buttonActions(settings).update[0].run({
+        actor: target, settings, actionType: 'update', colors: settings.colors
+    });
 }
 
+function listActions(mode, extra = {}) {
+    const settings = listSettings(mode, extra);
+    return { settings, actions: tokenAction.buttonActions(settings) };
+}
+
+check('domain card index selects a card', () => {
+    assertEqual(listUpdate('domainCards', { index: '0' }).text, 'Rune Ward', 'first card');
+    assertEqual(listUpdate('domainCards', { index: '1' }).text, 'Arcane Reflection', 'second card');
+});
+
 check('domain card list excludes vault by default', () => {
-    const settings = listSettings('domainCards');
-    const actions = tokenAction.buttonActions(settings);
-    // browse through all cards, the vaulted card must never show up
-    for (let i = 0; i < 4; i++) {
-        goTo('domainCards', i);
-        const result = actions.update[0].run({ actor, settings, actionType: 'update', colors: settings.colors });
-        assert(result.text !== 'Vaulted Sigil', 'vault card shown');
-    }
+    for (let i = 0; i < 4; i++)
+        assert(listUpdate('domainCards', { index: String(i) }).text !== 'Vaulted Sigil', 'vault card shown');
+});
+
+check('domain card index includes vault when enabled', () => {
+    assertEqual(listUpdate('domainCards', { index: '1', includeVault: true }).text, 'Vaulted Sigil', 'vaulted card at its sorted position');
+});
+
+check('index beyond the list shows an empty slot', () => {
+    const result = listUpdate('domainCards', { index: '7' });
+    assertEqual(result.text, '8/2', 'empty slot marker');
+    assertEqual(result.icon, '', 'empty slot icon');
+    assertEqual(result.options.dim, true, 'empty slot dimmed');
 });
 
 check('domain card press uses the card', async () => {
-    const settings = listSettings('domainCards');
-    goTo('domainCards', 0);
-    const actions = tokenAction.buttonActions(settings);
+    const { settings, actions } = listActions('domainCards', { index: '0' });
     await actions.keyUp[0].run({ actor, settings, actionType: 'keyUp', colors: settings.colors });
     assertEqual(calls.itemUse.at(-1).item, 'Rune Ward', 'used card');
     assertEqual(calls.itemUse.at(-1).options.shiftKey, true, 'action dialog skipped');
 });
 
 check('vaulted card press recalls it', async () => {
-    const settings = listSettings('domainCards', { includeVault: true });
-    const actions = tokenAction.buttonActions(settings);
-    // 3 cards sorted by level: Rune Ward (1), Vaulted Sigil (2), Arcane Reflection (3)
-    goTo('domainCards', 1);
-    const result = actions.update[0].run({ actor, settings, actionType: 'update', colors: settings.colors });
-    assertEqual(result.text, 'Vaulted Sigil', 'second card is the vaulted one');
+    const { settings, actions } = listActions('domainCards', { index: '1', includeVault: true });
+    const shown = listUpdate('domainCards', { index: '1', includeVault: true });
+    assertEqual(shown.text, 'Vaulted Sigil', 'second card is the vaulted one');
     await actions.keyUp[0].run({ actor, settings, actionType: 'keyUp', colors: settings.colors });
     const call = calls.vault.at(-1);
     assertEqual(call.item, 'Vaulted Sigil', 'recalled card');
     assertEqual(call.isRecall, true, 'pays recall cost');
 });
 
+check('domain card hold moves it to the vault', async () => {
+    const { settings, actions } = listActions('domainCards', { index: '0' });
+    await actions.hold[0].run({ actor, settings, actionType: 'hold', colors: settings.colors });
+    assertEqual(calls.vault.at(-1).toVault, true, 'sent to vault');
+});
+
 check('inventory item button shows first item', () => {
-    const settings = listSettings('inventory');
-    goTo('inventory', 0);
-    const result = tokenAction.buttonActions(settings).update[0].run({ actor, settings, actionType: 'update', colors: settings.colors });
-    assertEqual(result.text, 'Longbow', 'first inventory item by type then name');
+    assertEqual(listUpdate('inventory').text, 'Longbow', 'first inventory item by type then name');
 });
 
 check('inventory equip on hold', async () => {
-    const settings = listSettings('inventory', { mode: 'armor' });
-    goTo('inventory', 0);
-    const actions = tokenAction.buttonActions(settings);
-    const shown = actions.update[0].run({ actor, settings, actionType: 'update', colors: settings.colors });
-    assertEqual(shown.text, 'Chainmail', 'first armor by name');
+    const { settings, actions } = listActions('inventory', { mode: 'armor' });
+    assertEqual(listUpdate('inventory', { mode: 'armor' }).text, 'Chainmail', 'first armor by name');
     await actions.hold[0].run({ actor, settings, actionType: 'hold', colors: settings.colors });
     assertEqual(calls.itemUpdate.at(-1).changes['system.equipped'], true, 'equipped armor');
 });
 
 check('inventory armor press equips', async () => {
-    const settings = listSettings('inventory', { mode: 'armor' });
-    goTo('inventory', 0);
-    const actions = tokenAction.buttonActions(settings);
+    const { settings, actions } = listActions('inventory', { mode: 'armor' });
     await actions.keyUp[0].run({ actor, settings, actionType: 'keyUp', colors: settings.colors });
     assert(calls.itemUpdate.length > 0, 'armor press updates item');
 });
 
 check('inventory weapon press uses', async () => {
-    const settings = listSettings('inventory', { mode: 'weapon' });
-    goTo('inventory', 0);
-    const actions = tokenAction.buttonActions(settings);
+    const { settings, actions } = listActions('inventory', { mode: 'weapon' });
     await actions.keyUp[0].run({ actor, settings, actionType: 'keyUp', colors: settings.colors });
     assertEqual(calls.itemUse.at(-1).item, 'Longbow', 'used weapon');
 });
 
-check('feature press uses feature', async () => {
-    const settings = listSettings('features');
-    goTo('features', 0);
-    const actions = tokenAction.buttonActions(settings);
-    const result = actions.update[0].run({ actor, settings, actionType: 'update', colors: settings.colors });
-    assertEqual(result.text, 'Clank', 'features sorted by type');
-    await actions.keyUp[0].run({ actor, settings, actionType: 'keyUp', colors: settings.colors });
-    assertEqual(calls.itemUse.at(-1).item, 'Clank', 'used feature');
+check('features list shows real features, not ancestry/community items', () => {
+    const names = [0, 1, 2, 3, 4].map(i => listUpdate('features', { index: String(i) }).text);
+    assert(!names.includes('Clank'), 'ancestry container must not be listed');
+    assert(!names.includes('Ridgeborne'), 'community container must not be listed');
+    assertEqual(names[0], 'Adaptability', 'ancestry features first, alphabetical');
+    assertEqual(names[1], 'High Stamina', 'ancestry features first, alphabetical');
+    assertEqual(names[2], 'Rally', 'then class features');
+    assertEqual(names[3], 'Battle Cry', 'then subclass features');
 });
 
-check('feature hold posts to chat when no actions', async () => {
-    const settings = listSettings('features', { mode: 'feature' });
-    goTo('features', 0);
-    const actions = tokenAction.buttonActions(settings);
+check('feature filter by granter type', () => {
+    assertEqual(listUpdate('features', { mode: 'ancestry', index: '0' }).text, 'Adaptability', 'ancestry filter');
+    assertEqual(listUpdate('features', { mode: 'class', index: '0' }).text, 'Rally', 'class filter');
+    assertEqual(listUpdate('features', { mode: 'other', index: '0' }).text, lookup('MATERIALDECK_DAGGERHEART.NoItems'), 'no other features');
+});
+
+check('feature press uses feature', async () => {
+    const { settings, actions } = listActions('features', { index: '1' });
+    await actions.keyUp[0].run({ actor, settings, actionType: 'keyUp', colors: settings.colors });
+    assertEqual(calls.itemUse.at(-1).item, 'High Stamina', 'used ancestry feature');
+});
+
+check('feature hold posts to chat when there are no actions', async () => {
+    const { settings, actions } = listActions('features', { index: '3' });
     await actions.hold[0].run({ actor, settings, actionType: 'hold', colors: settings.colors });
     assertEqual(calls.itemChat.at(-1), 'Battle Cry', 'posted feature to chat');
-});
-
-check('offset button shows position', () => {
-    const settings = listSettings('domainCards', { mode: 'offset' });
-    const actions = tokenAction.buttonActions(settings);
-    const result = actions.update[0].run({ actor, settings, actionType: 'update', colors: settings.colors });
-    assert(/^\d+\/2$/.test(result.text), `offset text ${result.text}`);
-    assertEqual(result.icon, 'fas fa-arrow-right', 'offset icon');
-});
-
-check('offset browsing wraps and forces button updates', () => {
-    const settings = listSettings('domainCards', { mode: 'offset' });
-    const actions = tokenAction.buttonActions(settings);
-    calls.buttonUpdates.length = 0;
-    for (let i = 0; i < 10; i++) actions.keyDown[0].run({ actor, settings, actionType: 'keyDown', colors: settings.colors });
-    assert(calls.buttonUpdates.length === 10, 'all buttons updated');
 });
 
 check('list mode with no actor returns empty state', () => {
@@ -746,7 +751,7 @@ check('all token settings produce valid button actions', () => {
     }
 
     for (const mode of ['domainCards', 'features', 'inventory']) {
-        for (const filter of ['any', 'offset', 'weapon', 'domainCard', 'feature']) {
+        for (const filter of ['any', 'weapon', 'domainCard', 'ancestry', 'other']) {
             const settings = listSettings(mode, { mode: filter });
             const actions = handler(settings);
             for (const key of ['update', 'keyDown', 'keyUp', 'hold'])

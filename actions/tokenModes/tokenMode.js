@@ -158,12 +158,14 @@ export const tokenMode = {
             text = value === undefined || value === null ? '' : `${value}`;
         }
 
+        // Only send 'uses' when a box or bar was asked for: sending it in
+        // number mode makes Material Deck draw an empty box over the button.
         const options = {};
-        if (stat.format && mode !== 'Thresholds' && mode !== 'Gold') {
+        if (stat.format && (settings.modeDisplay === 'box' || settings.modeDisplay === 'bar')) {
             options.uses = {
                 available,
                 maximum,
-                heart: showStatIcon(data, stat) ? stat.color : undefined,
+                heart: stat.color,
                 box: settings.modeDisplay === 'box',
                 bar: settings.modeDisplay === 'bar'
             };

@@ -3,18 +3,21 @@
  * actions/tokenModes/listMode.js
  *
  * Shared implementation for the three list-based token modes:
- *  - domainCards : the character's domain card loadout (or vault)
- *  - features    : ancestry, community, class, subclass and feature items
+ *  - domainCards : the character's domain cards (loadout and/or vault)
+ *  - features    : feature items (ancestry/community/class/subclass features)
  *  - inventory   : weapons, armor, consumables and loot
  *
- * Every mode has an item button (shows the current item, press to use) and an
- * offset button (browse the list).
+ * Each button selects one item by index (0-based), so a deck can have one
+ * button per card slot. The index is a normal setting, nothing is shared
+ * between buttons, so there is no cross-button state that can go stale.
  */
 
 import { Helpers, localize } from '../../helpers.js';
 
-/** Current list position per mode. Shared by all buttons of that mode. */
-const offsets = { domainCards: 0, features: 0, inventory: 0 };
+const MODULE_ID = 'materialdeck-daggerheart';
+
+/** Item type order for features granted by different sources. */
+const GRANTER_ORDER = ['ancestry', 'community', 'class', 'subclass'];
 
 const MODES = {
     domainCards: {
@@ -24,15 +27,15 @@ const MODES = {
     },
     features: {
         label: 'Features',
-        types: ['ancestry', 'community', 'class', 'subclass', 'feature', 'beastform', 'transformation'],
-        sort: (a, b) => {
-            const order = ['ancestry', 'community', 'class', 'subclass', 'feature', 'beastform', 'transformation'];
-            return order.indexOf(a.type) - order.indexOf(b.type) || a.name.localeCompare(b.name);
-        }
+        types: ['feature'],
+        filters: ['ancestry', 'community', 'class', 'subclass', 'other'],
+        filterNamespace: 'Filters',
+        sort: (a, b) => granterRank(a) - granterRank(b) || a.name.localeCompare(b.name)
     },
     inventory: {
         label: 'Inventory',
         types: ['weapon', 'armor', 'consumable', 'loot'],
+        filterNamespace: 'ItemTypes',
         sort: (a, b) => {
             const order = ['weapon', 'armor', 'consumable', 'loot'];
             return order.indexOf(a.type) - order.indexOf(b.type) || a.name.localeCompare(b.name);
@@ -48,59 +51,14 @@ export const listMode = {
         const actions = { update: [], keyDown: [], keyUp: [], hold: [] };
         if (!MODES[mode]) return actions;
 
-        const modeSetting = settings[mode]?.mode ?? 'any';
-
-        if (modeSetting === 'offset') {
-            actions.update.push({ run: this.onOffsetUpdate });
-            actions.keyDown.push({ run: this.onOffsetKeyDown });
-        } else {
-            actions.update.push({
-                run: this.onItemUpdate,
-                on: ['updateActor', 'updateItem', 'createItem', 'deleteItem', 'controlToken']
-            });
-            actions.keyUp.push({ run: this.onItemKeyUp, stopOnHold: true });
-            actions.hold.push({ run: this.onItemHold, delay: materialDeck.holdTime ?? 1000 });
-        }
+        actions.update.push({
+            run: this.onItemUpdate,
+            on: ['updateActor', 'updateItem', 'createItem', 'deleteItem', 'controlToken']
+        });
+        actions.keyUp.push({ run: this.onItemKeyUp, stopOnHold: true });
+        actions.hold.push({ run: this.onItemHold, delay: materialDeck.holdTime ?? 1000 });
 
         return actions;
-    },
-
-    /****************************************************************
-     * Offset button
-     ****************************************************************/
-
-    onOffsetUpdate: function (data) {
-        const mode = data.settings.mode;
-        const items = getItems(data.actor, mode, data.settings);
-        const count = items.length;
-        const index = count ? mod(offsets[mode], count) : 0;
-        const settings = data.settings[mode]?.offset ?? {};
-
-        let icon = '';
-        if (settings.mode === 'increment' || settings.mode === undefined) {
-            const step = toStep(settings.value);
-            icon = step === 0 ? 'fas fa-arrow-right-to-bracket' : step > 0 ? 'fas fa-arrow-right' : 'fas fa-arrow-left';
-        }
-
-        return {
-            icon,
-            text: count ? `${index + 1}/${count}` : '0/0',
-            options: { dim: true }
-        };
-    },
-
-    onOffsetKeyDown: function (data) {
-        const mode = data.settings.mode;
-        const settings = data.settings[mode]?.offset ?? {};
-        const items = getItems(data.actor, mode, data.settings);
-        const count = Math.max(items.length, 1);
-        const step = toStep(settings.value);
-
-        if (settings.mode === 'set') offsets[mode] = step;
-        else offsets[mode] += step || 1;
-
-        offsets[mode] = mod(offsets[mode], count);
-        updateAllButtons(mode);
     },
 
     /****************************************************************
@@ -110,21 +68,23 @@ export const listMode = {
     onItemUpdate: function (data) {
         const mode = data.settings.mode;
         const items = getItems(data.actor, mode, data.settings);
+        const index = getIndex(data.settings, mode);
 
         if (!items.length) {
             return { text: localize('NoItems'), icon: 'fas fa-ban', options: { dim: true } };
         }
 
-        const index = mod(offsets[mode], items.length);
+        if (index >= items.length) {
+            // Empty slot: keep the button quiet but show which slot it is.
+            return { text: `${index + 1}/${items.length}`, icon: '', options: { dim: true } };
+        }
+
         const item = items[index];
         const equippable = EQUIPPABLE.includes(item.type);
-
         const options = { border: equippable, dim: !isAvailable(item) };
 
         if (equippable) {
-            options.borderColor = item.system?.equipped
-                ? data.settings.colors?.on
-                : data.settings.colors?.system?.off;
+            options.borderColor = item.system?.equipped ? onColor(data) : offColor(data);
         }
 
         const uses = getUses(item);
@@ -170,18 +130,12 @@ export const listMode = {
 
     getSelectionSettings: function (mode) {
         const config = MODES[mode];
-        const options = [
-            { value: 'any', label: localize('All', 'MD') },
-            ...config.types.map(type => ({ value: type, label: localize(`ItemTypes.${type}`) })),
-            { value: 'offset', label: localize('Offset', 'MD') }
-        ];
-
         const settings = [{
             label: localize('Filter'),
             id: `${mode}.mode`,
             type: 'select',
             default: 'any',
-            options
+            options: withAll(config)
         }];
 
         if (mode === 'domainCards') {
@@ -195,27 +149,14 @@ export const listMode = {
         }
 
         settings.push({
-            label: localize('Offset', 'MD'),
-            id: `${mode}-offset-wrapper`,
-            type: 'wrapper',
-            visibility: { showOn: [{ [`${mode}.mode`]: 'offset' }] },
-            settings: [{
-                label: localize('Offset', 'MD'),
-                id: `${mode}.offset.mode`,
-                type: 'select',
-                default: 'increment',
-                options: [
-                    { value: 'set', label: localize('SetToValue', 'MD') },
-                    { value: 'increment', label: localize('IncreaseDecrease', 'MD') }
-                ]
-            }, {
-                label: localize('Value', 'MD'),
-                id: `${mode}.offset.value`,
-                type: 'number',
-                stepSize: '1',
-                default: '1',
-                indent: true
-            }]
+            label: localize('Index'),
+            id: `${mode}.index`,
+            type: 'number',
+            min: '0',
+            max: '99',
+            stepSize: '1',
+            default: '0',
+            hint: localize('IndexHint')
         });
 
         return settings;
@@ -226,29 +167,47 @@ export const listMode = {
  * Helpers
  ****************************************************************/
 
-const MODULE_ID = 'materialdeck-daggerheart';
+function withAll(config) {
+    const options = [{ value: 'any', label: localize('All', 'MD') }];
 
-function toStep(value) {
-    const step = Number.parseInt(value ?? 1, 10);
-    return Number.isNaN(step) ? 1 : step;
+    const namespace = config.filterNamespace ?? 'ItemTypes';
+    for (const value of config.filters ?? config.types)
+        options.push({ value, label: localize(`${namespace}.${value}`) });
+
+    return options;
 }
 
-function mod(value, length) {
-    return ((value % length) + length) % length;
+function granterRank(item) {
+    const type = item.system?.granter?.type;
+    const rank = GRANTER_ORDER.indexOf(type);
+    return rank === -1 ? GRANTER_ORDER.length : rank;
+}
+
+function getIndex(settings, mode) {
+    const raw = Number.parseInt(settings?.[mode]?.index ?? 0, 10);
+    return Number.isNaN(raw) || raw < 0 ? 0 : raw;
 }
 
 function getItems(actor, mode, settings) {
     const config = MODES[mode];
     if (!actor || !config) return [];
 
-    const modeSetting = settings[mode]?.mode ?? 'any';
+    const modeSetting = settings?.[mode]?.mode ?? 'any';
     let items = actor.items.filter(item => config.types.includes(item.type));
 
-    if (modeSetting !== 'any' && modeSetting !== 'offset')
-        items = items.filter(item => item.type === modeSetting);
+    if (modeSetting !== 'any') {
+        if (mode === 'features') {
+            items = items.filter(item => {
+                const granter = item.system?.granter?.type ?? 'other';
+                return modeSetting === 'other' ? !GRANTER_ORDER.includes(granter) : granter === modeSetting;
+            });
+        } else {
+            items = items.filter(item => item.type === modeSetting);
+        }
+    }
 
     if (mode === 'domainCards') {
-        if (!settings[mode]?.includeVault) items = items.filter(item => !item.system.inVault);
+        if (!settings?.[mode]?.includeVault) items = items.filter(item => !item.system.inVault);
         items = items.filter(item => !item.system.isVaultSupressed);
     }
 
@@ -258,12 +217,11 @@ function getItems(actor, mode, settings) {
 function getCurrentItem(data) {
     const mode = data.settings.mode;
     const items = getItems(data.actor, mode, data.settings);
-    if (!items.length) return null;
-    return items[mod(offsets[mode], items.length)];
+    return items[getIndex(data.settings, mode)] ?? null;
 }
 
 function isAvailable(item) {
-    if (item.type === 'weapon' || item.type === 'armor') return Boolean(item.system?.equipped);
+    if (EQUIPPABLE.includes(item.type)) return Boolean(item.system?.equipped);
     if (item.type === 'domainCard') return !item.system?.inVault;
     return true;
 }
@@ -276,28 +234,15 @@ function getUses(item) {
     }
 
     const resource = item.system?.resource;
-    if (resource?.max === null || resource?.max === undefined) {
-        if (!resource?.value) return null;
-        return { available: resource.value, maximum: resource.value, box: true };
-    }
-
-    return { available: resource.value ?? 0, maximum: resource.max, box: true };
+    if (!resource?.value && !resource?.max) return null;
+    const maximum = Number.isFinite(Number(resource.max)) ? Number(resource.max) : (resource.value ?? 0);
+    return { available: resource.value ?? 0, maximum, box: true };
 }
 
-/**
- * Force all buttons of a mode to update, so browsing the list refreshes every
- * button that shows an item of that mode.
- */
-function updateAllButtons(mode) {
-    const devices = materialDeck?.streamDeck?.deviceManager?.devices;
-    if (!devices || !materialDeck?.Helpers?.getButtonAction) return;
+function onColor(data) {
+    return data.settings.colors?.daggerheartOn ?? data.settings.colors?.on ?? '#FFFF00';
+}
 
-    for (const device of devices) {
-        for (const button of device.buttons?.buttons ?? []) {
-            if (materialDeck.Helpers.getButtonAction(button) !== 'token') continue;
-            const settings = materialDeck.Helpers.getButtonSettings(button);
-            if (settings?.mode !== mode) continue;
-            button.update(`md-daggerheart.updateAll-${mode}`);
-        }
-    }
+function offColor(data) {
+    return data.settings.colors?.daggerheartOff ?? data.settings.colors?.off ?? '#000000';
 }
